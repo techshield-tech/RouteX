@@ -25,7 +25,9 @@ function emptyValues(): ListenerFormValues {
   return {
     name: '',
     protocol: 'http',
-    bind: '0.0.0.0',
+    // Loopback by default: reachable only from this machine. Change it to
+    // 0.0.0.0 (or a LAN address) to expose the listener on purpose.
+    bind: '127.0.0.1',
     port: 8080,
     enabled: true,
     defaultAction: 'direct',

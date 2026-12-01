@@ -37,6 +37,28 @@ async fn bind_port_collision(
     Ok(existing.is_some())
 }
 
+/// `status` (written by the supervisor when it binds/stops a listener) and
+/// `connections` (the engine's live open-connection count) are observed
+/// runtime state. They're never taken from a client, and the stored
+/// `connections` column is ignored in favour of the live count.
+fn into_live(state: &AppState, row: ListenerRow) -> Listener {
+    let mut listener = row.into_model();
+    listener.connections = state.engine.active_connection_counts().get(&listener.id).copied().unwrap_or(0);
+    listener
+}
+
+async fn fetch_listener(state: &AppState, id: &str) -> AppResult<Listener> {
+    let row = sqlx::query_as::<_, ListenerRow>(
+        "SELECT id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections
+         FROM listeners WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("not_found".to_string()))?;
+    Ok(into_live(state, row))
+}
+
 async fn list(State(state): State<AppState>) -> AppResult<Json<Vec<Listener>>> {
     let rows = sqlx::query_as::<_, ListenerRow>(
         "SELECT id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections
@@ -44,19 +66,20 @@ async fn list(State(state): State<AppState>) -> AppResult<Json<Vec<Listener>>> {
     )
     .fetch_all(&state.pool)
     .await?;
-    Ok(Json(rows.into_iter().map(ListenerRow::into_model).collect()))
+    let counts = state.engine.active_connection_counts();
+    let listeners = rows
+        .into_iter()
+        .map(|row| {
+            let mut listener = row.into_model();
+            listener.connections = counts.get(&listener.id).copied().unwrap_or(0);
+            listener
+        })
+        .collect();
+    Ok(Json(listeners))
 }
 
 async fn get_one(State(state): State<AppState>, Path(id): Path<String>) -> AppResult<Json<Listener>> {
-    let row = sqlx::query_as::<_, ListenerRow>(
-        "SELECT id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections
-         FROM listeners WHERE id = ?",
-    )
-    .bind(&id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| AppError::NotFound("not_found".to_string()))?;
-    Ok(Json(row.into_model()))
+    Ok(Json(fetch_listener(&state, &id).await?))
 }
 
 async fn create(State(state): State<AppState>, Json(input): Json<ListenerInput>) -> AppResult<Json<Listener>> {
@@ -67,7 +90,7 @@ async fn create(State(state): State<AppState>, Json(input): Json<ListenerInput>)
     let id = format!("lst-{}", Uuid::new_v4());
     sqlx::query(
         "INSERT INTO listeners (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'down', 0)",
     )
     .bind(&id)
     .bind(&input.name)
@@ -79,22 +102,10 @@ async fn create(State(state): State<AppState>, Json(input): Json<ListenerInput>)
     .bind(input.auth.enabled)
     .bind(&input.auth.username)
     .bind(&input.auth.password)
-    .bind(input.status.as_str())
-    .bind(input.connections)
     .execute(&state.pool)
     .await?;
-    Ok(Json(Listener {
-        id,
-        name: input.name,
-        protocol: input.protocol,
-        bind: input.bind,
-        port: input.port,
-        enabled: input.enabled,
-        default_action: input.default_action,
-        auth: input.auth,
-        status: input.status,
-        connections: input.connections,
-    }))
+    // A new listener is down until Apply makes the supervisor bind it.
+    Ok(Json(fetch_listener(&state, &id).await?))
 }
 
 async fn update(
@@ -108,7 +119,7 @@ async fn update(
     }
     let result = sqlx::query(
         "UPDATE listeners SET name = ?, protocol = ?, bind = ?, port = ?, enabled = ?, default_action = ?,
-         auth_enabled = ?, auth_username = ?, auth_password = ?, status = ?, connections = ?
+         auth_enabled = ?, auth_username = ?, auth_password = ?
          WHERE id = ?",
     )
     .bind(&input.name)
@@ -120,26 +131,14 @@ async fn update(
     .bind(input.auth.enabled)
     .bind(&input.auth.username)
     .bind(&input.auth.password)
-    .bind(input.status.as_str())
-    .bind(input.connections)
     .bind(&id)
     .execute(&state.pool)
     .await?;
     if result.rows_affected() == 0 {
         return Err(AppError::NotFound("not_found".to_string()));
     }
-    Ok(Json(Listener {
-        id,
-        name: input.name,
-        protocol: input.protocol,
-        bind: input.bind,
-        port: input.port,
-        enabled: input.enabled,
-        default_action: input.default_action,
-        auth: input.auth,
-        status: input.status,
-        connections: input.connections,
-    }))
+    // `status` is deliberately left as the supervisor last observed it.
+    Ok(Json(fetch_listener(&state, &id).await?))
 }
 
 /// Cascade: this listener id drops out of every route entry's listener

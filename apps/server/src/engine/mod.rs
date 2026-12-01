@@ -257,6 +257,16 @@ impl Engine {
         self.metrics.active_connections_list()
     }
 
+    /// Number of connections currently open per listener id, for the
+    /// listeners API — the live value, not a stored counter.
+    pub fn active_connection_counts(&self) -> std::collections::HashMap<String, i64> {
+        let mut counts = std::collections::HashMap::new();
+        for conn in self.metrics.active_connections_list() {
+            *counts.entry(conn.listener_id).or_insert(0) += 1;
+        }
+        counts
+    }
+
     /// Attempts to reach `target` per the routing decision for
     /// `listener_id`. Never panics; every failure mode comes back as
     /// `ConnectOutcome::error` for the caller to translate into the right

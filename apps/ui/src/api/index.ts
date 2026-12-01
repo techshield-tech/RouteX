@@ -237,8 +237,10 @@ export interface UpstreamInput {
   host: string
   port: number
   hasAuth: boolean
-  health: UpstreamHealth
-  latencyMs: number | null
+  // Write-only. Omitted = keep the stored value; '' = clear it.
+  authUsername?: string
+  authPassword?: string
+  // `health` and `latencyMs` are measured by the server, never sent.
 }
 
 export function fetchUpstreams(): Promise<Upstream[]> {
@@ -276,11 +278,8 @@ export interface ListenerInput {
   enabled: boolean
   defaultAction: DefaultAction
   auth: ListenerAuth
-  /** Observed runtime state — server-owned, but required on write since the
-   * backend's `ListenerInput` has no way to "leave it as-is"; callers must
-   * pass the listener's current value through on every update. */
-  status: Listener['status']
-  connections: number
+  // `status` and `connections` are observed runtime state owned by the
+  // engine — the server never accepts them from a client.
 }
 
 export function fetchListeners(): Promise<Listener[]> {

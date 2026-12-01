@@ -1,9 +1,11 @@
 use sqlx::SqlitePool;
 
-/// Seed data transcribed verbatim from the UI's mock fixtures
-/// (`apps/ui/src/mock/*.ts`) so a fresh DB looks the same as the old mock
-/// layer did. Each table seeds independently, only when empty, so a partial
-/// DB (e.g. one resource cleared by hand) doesn't get re-seeded elsewhere.
+/// Sample configuration so a fresh DB has something to look at. Only the
+/// *configuration* is sample data: observed state (upstream health, rule hit
+/// counts, listener status/connections) starts at its honest zero value and is
+/// filled in by the engine, never pre-populated with made-up numbers. Each
+/// table seeds independently, only when empty, so a partial DB (e.g. one
+/// resource cleared by hand) doesn't get re-seeded elsewhere.
 pub async fn seed_if_empty(pool: &SqlitePool) -> anyhow::Result<()> {
     seed_rule_groups_and_templates(pool).await?;
     seed_upstreams(pool).await?;
@@ -119,18 +121,22 @@ async fn seed_upstreams(pool: &SqlitePool) -> anyhow::Result<()> {
     if !is_empty(pool, "upstreams").await? {
         return Ok(());
     }
-    // (id, name, scheme, host, port, has_auth, health, latency_ms)
-    type UpstreamSeedRow<'a> = (&'a str, &'a str, &'a str, &'a str, i64, bool, &'a str, Option<i64>);
+    // (id, name, scheme, host, port, has_auth)
+    //
+    // Health is deliberately not seeded: these hosts are placeholders, so
+    // claiming "healthy 42ms" would be a lie. Rows start `unreachable` with no
+    // latency and take a real value from the first probe or proxied dial.
+    type UpstreamSeedRow<'a> = (&'a str, &'a str, &'a str, &'a str, i64, bool);
     let rows: &[UpstreamSeedRow] = &[
-        ("up-sg-dc-01", "sg-dc-01", "http", "sg-dc-01.internal.routex", 8443, true, "healthy", Some(42)),
-        ("up-hk-residential", "hk-residential", "http", "hk-res.provider.net", 8080, true, "degraded", Some(210)),
-        ("up-local-tor", "local-tor", "socks5", "127.0.0.1", 9050, false, "healthy", Some(18)),
-        ("up-jp-dc-02", "jp-dc-02", "socks5", "jp-dc-02.internal.routex", 1080, true, "unreachable", None),
+        ("up-sg-dc-01", "sg-dc-01", "http", "sg-dc-01.internal.routex", 8443, true),
+        ("up-hk-residential", "hk-residential", "http", "hk-res.provider.net", 8080, true),
+        ("up-local-tor", "local-tor", "socks5", "127.0.0.1", 9050, false),
+        ("up-jp-dc-02", "jp-dc-02", "socks5", "jp-dc-02.internal.routex", 1080, true),
     ];
-    for (id, name, scheme, host, port, has_auth, health, latency_ms) in rows {
+    for (id, name, scheme, host, port, has_auth) in rows {
         sqlx::query(
             "INSERT INTO upstreams (id, name, scheme, host, port, has_auth, health, latency_ms)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, 'unreachable', NULL)",
         )
         .bind(id)
         .bind(name)
@@ -138,8 +144,6 @@ async fn seed_upstreams(pool: &SqlitePool) -> anyhow::Result<()> {
         .bind(host)
         .bind(port)
         .bind(has_auth)
-        .bind(health)
-        .bind(latency_ms)
         .execute(pool)
         .await?;
     }
@@ -150,27 +154,34 @@ async fn seed_listeners(pool: &SqlitePool) -> anyhow::Result<()> {
     if !is_empty(pool, "listeners").await? {
         return Ok(());
     }
-    // (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections)
-    type ListenerSeedRow<'a> =
-        (&'a str, &'a str, &'a str, &'a str, i64, bool, &'a str, bool, &'a str, &'a str, &'a str, i64);
+    // (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password)
+    //
+    // `status` starts `down` and `connections` at 0: the supervisor flips a
+    // listener to `up` once it has actually bound, so a seeded listener never
+    // claims to be running before it is. Every sample binds loopback: a LAN
+    // address can't be assumed to exist on the host (a failed bind makes
+    // every Apply report failure), and the sample credentials are public, so
+    // nothing should be reachable from the network until the user opts in by
+    // changing the bind address.
+    type ListenerSeedRow<'a> = (&'a str, &'a str, &'a str, &'a str, i64, bool, &'a str, bool, &'a str, &'a str);
     let rows: &[ListenerSeedRow] = &[
         (
-            "lst-http-main", "HTTP chính", "http", "0.0.0.0", 8080, true, "direct",
-            true, "routex", "r0uteX!mock", "up", 34,
+            "lst-http-main", "HTTP chính", "http", "127.0.0.1", 8080, true, "direct",
+            true, "routex", "r0uteX!mock",
         ),
         (
-            "lst-socks5-lan", "SOCKS5 LAN", "socks5", "10.0.0.5", 1080, true, "direct",
-            true, "lan-user", "lanP@ss2026", "up", 11,
+            "lst-socks5-lan", "SOCKS5 LAN", "socks5", "127.0.0.1", 1080, true, "direct",
+            true, "lan-user", "lanP@ss2026",
         ),
         (
             "lst-http-internal", "HTTP nội bộ", "http", "127.0.0.1", 8081, false, "block",
-            false, "", "", "down", 0,
+            false, "", "",
         ),
     ];
-    for (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections) in rows {
+    for (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password) in rows {
         sqlx::query(
             "INSERT INTO listeners (id, name, protocol, bind, port, enabled, default_action, auth_enabled, auth_username, auth_password, status, connections)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'down', 0)",
         )
         .bind(id)
         .bind(name)
@@ -182,8 +193,6 @@ async fn seed_listeners(pool: &SqlitePool) -> anyhow::Result<()> {
         .bind(auth_enabled)
         .bind(auth_username)
         .bind(auth_password)
-        .bind(status)
-        .bind(connections)
         .execute(pool)
         .await?;
     }
@@ -194,58 +203,61 @@ async fn seed_route_entries(pool: &SqlitePool) -> anyhow::Result<()> {
     if !is_empty(pool, "route_entries").await? {
         return Ok(());
     }
-    // (id, name, enabled, listener_ids, target_kind, target_id, action, upstream_id, note, hits)
+    // (id, name, enabled, listener_ids, target_kind, target_id, action, upstream_id, note)
+    //
+    // `hits` is a counter the engine increments per matched connection, so it
+    // starts at 0 rather than a made-up history.
     type RouteEntrySeedRow<'a> =
-        (&'a str, &'a str, bool, &'a [&'a str], &'a str, &'a str, &'a str, Option<&'a str>, &'a str, i64);
+        (&'a str, &'a str, bool, &'a [&'a str], &'a str, &'a str, &'a str, Option<&'a str>, &'a str);
     let rows: &[RouteEntrySeedRow] = &[
         (
             "entry-lan", "Mạng nội bộ, đi thẳng", true,
             &["lst-http-main", "lst-socks5-lan"], "group", "grp-lan", "direct", None,
-            "LAN, RFC1918, loopback và SSH quản trị — không cần qua proxy.", 24571,
+            "LAN, RFC1918, loopback và SSH quản trị — không cần qua proxy.",
         ),
         (
             "entry-openai", "OpenAI API, qua SG", true,
             &["lst-http-main"], "template", "tpl-openai", "proxy", Some("up-sg-dc-01"),
-            "", 5321,
+            "",
         ),
         (
             "entry-devcdn", "Dev & CDN, qua SG", true,
             &["lst-http-main"], "group", "grp-devcdn", "proxy", Some("up-sg-dc-01"),
-            "Registry gói và CDN tải file release.", 3120,
+            "Registry gói và CDN tải file release.",
         ),
         (
             "entry-ads", "Chặn quảng cáo & tracking", true,
             &["lst-http-main", "lst-socks5-lan"], "group", "grp-ads", "block", None,
-            "", 17957,
+            "",
         ),
         (
             "entry-streaming", "Streaming, thư viện HK", false,
             &["lst-http-main"], "template", "tpl-streaming", "proxy", Some("up-hk-residential"),
-            "Tắt theo mặc định, chỉ bật khi cần kiểm thử.", 1774,
+            "Tắt theo mặc định, chỉ bật khi cần kiểm thử.",
         ),
         (
             "entry-tor", "Tor client, qua Tor cục bộ", true,
             &["lst-socks5-lan"], "template", "tpl-tor-process", "proxy", Some("up-local-tor"),
-            "", 402,
+            "",
         ),
         (
             "entry-cn", "Domain Trung Quốc đại lục", true,
             &["lst-http-main"], "template", "tpl-cn-domains", "direct", None,
-            "", 942,
+            "",
         ),
         (
             "entry-internal", "Admin panel, chặn ra ngoài", true,
             &["lst-http-internal"], "template", "tpl-internal-admin", "block", None,
-            "Công cụ quản trị nội bộ không được rời khỏi LAN.", 0,
+            "Công cụ quản trị nội bộ không được rời khỏi LAN.",
         ),
     ];
 
-    for (pos, (id, name, enabled, listener_ids, target_kind, target_id, action, upstream_id, note, hits)) in
+    for (pos, (id, name, enabled, listener_ids, target_kind, target_id, action, upstream_id, note)) in
         rows.iter().enumerate()
     {
         sqlx::query(
             "INSERT INTO route_entries (id, name, enabled, target_kind, target_id, action, upstream_id, note, hits, position)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
         )
         .bind(id)
         .bind(name)
@@ -255,7 +267,6 @@ async fn seed_route_entries(pool: &SqlitePool) -> anyhow::Result<()> {
         .bind(action)
         .bind(upstream_id)
         .bind(note)
-        .bind(hits)
         .bind(pos as i64)
         .execute(pool)
         .await?;

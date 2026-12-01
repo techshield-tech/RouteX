@@ -74,7 +74,17 @@ export interface Upstream {
   latencyMs: number | null
 }
 
-export type ConnectionStatus = 'active' | 'closed' | 'failed'
+/**
+ * What the UI sends when creating/editing an upstream. Credentials are
+ * write-only: the server never returns them, and an omitted field leaves the
+ * stored value untouched (an empty string clears it).
+ */
+export type UpstreamDraft = Omit<Upstream, 'id' | 'health' | 'latencyMs'> & {
+  authUsername?: string
+  authPassword?: string
+}
+
+export type ConnectionStatus ='active' | 'closed' | 'failed'
 
 export interface Connection {
   id: string

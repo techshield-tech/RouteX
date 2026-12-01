@@ -57,13 +57,6 @@ pub enum ListenerStatus {
 }
 
 impl ListenerStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            ListenerStatus::Up => "up",
-            ListenerStatus::Down => "down",
-        }
-    }
-
     pub fn from_str_opt(s: &str) -> Option<Self> {
         Some(match s {
             "up" => ListenerStatus::Up,
@@ -133,6 +126,8 @@ impl ListenerRow {
     }
 }
 
+/// What a client may write. `status` and `connections` are observed runtime
+/// state owned by the engine; clients that still send them have them ignored.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListenerInput {
@@ -143,12 +138,4 @@ pub struct ListenerInput {
     pub enabled: bool,
     pub default_action: DefaultAction,
     pub auth: ListenerAuth,
-    #[serde(default = "default_status")]
-    pub status: ListenerStatus,
-    #[serde(default)]
-    pub connections: i64,
-}
-
-fn default_status() -> ListenerStatus {
-    ListenerStatus::Down
 }

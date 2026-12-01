@@ -302,6 +302,8 @@ export const en = {
   'validate.port': 'Port must be a whole number from 1 to 65535.',
   'validate.upstream.name': 'Name can’t be empty — give this upstream a short, recognizable name.',
   'validate.upstream.host': 'Host can’t be empty — enter a hostname or IP address.',
+  'validate.upstream.authUsername': 'Username can’t be empty when authentication is required.',
+  'validate.upstream.authPassword': 'Password can’t be empty when authentication is required.',
   'validate.listener.name': 'Name can’t be empty — give this listener a short, recognizable name.',
   'validate.listener.bind': 'Bind address can’t be empty — enter an address such as 0.0.0.0.',
   'validate.listener.bindCollision': 'Another listener already binds this address and port. Use a different one.',
@@ -335,6 +337,12 @@ export const en = {
   'drawer.upstream.field.host': 'Host',
   'drawer.upstream.field.port': 'Port',
   'drawer.upstream.field.auth': 'Requires authentication',
+  'drawer.upstream.field.authUsername': 'Username',
+  'drawer.upstream.field.authPassword': 'Password',
+  'drawer.upstream.field.authKeepHint':
+    'Saved credentials are never shown. Leave a field blank to keep its current value.',
+  'drawer.upstream.field.showPassword': 'Show password',
+  'drawer.upstream.field.hidePassword': 'Hide password',
 
   /* ---- Listeners ------------------------------------------------------ */
   'listeners.title': 'Listeners',

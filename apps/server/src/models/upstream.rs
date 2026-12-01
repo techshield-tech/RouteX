@@ -102,6 +102,10 @@ impl UpstreamRow {
     }
 }
 
+/// What a client may write. `health` and `latencyMs` are deliberately absent:
+/// they are observed state, measured by the server (probe on create/endpoint
+/// change, and on every proxied dial), so a client can't assert them. Extra
+/// fields from older clients that still send them are ignored.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpstreamInput {
@@ -109,9 +113,9 @@ pub struct UpstreamInput {
     pub scheme: UpstreamScheme,
     pub host: String,
     pub port: i64,
-    pub has_auth: bool,
-    pub health: UpstreamHealth,
-    pub latency_ms: Option<i64>,
+    /// When omitted, derived from whether a username was supplied.
+    #[serde(default)]
+    pub has_auth: Option<bool>,
     /// Write-only; omitted entirely from `Upstream` responses so the UI's
     /// existing JSON contract doesn't change. `None` on an update leaves
     /// the stored credential untouched.
@@ -119,4 +123,11 @@ pub struct UpstreamInput {
     pub auth_username: Option<String>,
     #[serde(default)]
     pub auth_password: Option<String>,
+}
+
+impl UpstreamInput {
+    pub fn effective_has_auth(&self) -> bool {
+        self.has_auth
+            .unwrap_or_else(|| self.auth_username.as_deref().is_some_and(|u| !u.is_empty()))
+    }
 }

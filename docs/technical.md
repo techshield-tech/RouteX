@@ -72,7 +72,16 @@ Màn hình Setup yêu cầu tạo tài khoản admin duy nhất (mật khẩu 8�
 
 ### Dữ liệu mẫu — đọc trước khi dùng thật
 
-DB trống sẽ được seed sẵn 4 nhóm rule, 17 rule template, 4 upstream và 3 listener để UI có thứ để xem ngay. Trong đó có listener bind `0.0.0.0:8080` kèm user/pass mẫu và các upstream trỏ tới host không tồn tại. **Sửa hoặc xoá hết đám này trước khi mở ra ngoài LAN.**
+DB trống sẽ được seed sẵn 4 nhóm rule, 17 rule template, 4 upstream và 3 listener để UI có thứ để xem ngay. Trong đó có listener `127.0.0.1:8080` kèm user/pass mẫu (công khai trong repo) và các upstream trỏ tới host không tồn tại. Cả 3 listener mẫu và form tạo listener mới đều mặc định bind loopback `127.0.0.1` nên không ai ngoài máy này vào được; muốn mở ra LAN thì tự đổi địa chỉ bind thành `0.0.0.0` (hoặc IP LAN) trong form listener. **Đổi/xoá user/pass mẫu trước khi làm vậy.** Seed chỉ chạy trên DB trống — DB đã có listener thì giữ nguyên bind cũ.
+
+Chỉ *cấu hình* là dữ liệu mẫu. Trạng thái quan sát được thì bắt đầu từ giá trị thật: mọi upstream ở `unreachable` (chưa đo), số hit của luật bằng 0, listener ở `down` cho tới khi thật sự bind được. Listener SOCKS5 mẫu bind `127.0.0.1:1080`.
+
+### Trạng thái do server đo, không phải do client ghi
+
+`health`/`latencyMs` của upstream và `status`/`connections` của listener là trạng thái quan sát — API bỏ qua nếu client gửi lên.
+
+- Upstream: server tự probe TCP khi tạo mới và khi đổi host/port; sau đó cập nhật theo kết quả mỗi lần dial qua upstream, hoặc khi gọi `POST /api/upstreams/{id}/test`. `hasAuth` có thể bỏ trống (suy ra từ việc có `authUsername` hay không). `authUsername`/`authPassword` là write-only (không bao giờ trả lại trong response): bỏ trường đi khi sửa = giữ giá trị đã lưu, gửi `""` = xoá. Form UI hiện 2 ô này khi bật "Cần xác thực"; khi sửa upstream đã có auth, để trống ô nào thì giữ nguyên ô đó.
+- Listener: `status` do supervisor ghi khi bind/dừng; `connections` là số kết nối đang mở tại thời điểm gọi API.
 
 ## Giao diện
 

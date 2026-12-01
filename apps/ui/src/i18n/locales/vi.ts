@@ -306,6 +306,8 @@ export const vi = {
   'validate.port': 'Cổng phải là số nguyên từ 1 đến 65535.',
   'validate.upstream.name': 'Chưa có tên — đặt cho upstream này một tên ngắn, dễ nhận ra.',
   'validate.upstream.host': 'Chưa có host — nhập hostname hoặc địa chỉ IP.',
+  'validate.upstream.authUsername': 'Chưa có username — bắt buộc khi upstream cần xác thực.',
+  'validate.upstream.authPassword': 'Chưa có password — bắt buộc khi upstream cần xác thực.',
   'validate.listener.name': 'Chưa có tên — đặt cho listener này một tên ngắn, dễ nhận ra.',
   'validate.listener.bind': 'Chưa có địa chỉ bind — nhập một địa chỉ, ví dụ 0.0.0.0.',
   'validate.listener.bindCollision': 'Một listener khác đã dùng địa chỉ và cổng này. Đổi sang địa chỉ hoặc cổng khác.',
@@ -339,6 +341,12 @@ export const vi = {
   'drawer.upstream.field.host': 'Host',
   'drawer.upstream.field.port': 'Cổng',
   'drawer.upstream.field.auth': 'Cần xác thực',
+  'drawer.upstream.field.authUsername': 'Username',
+  'drawer.upstream.field.authPassword': 'Password',
+  'drawer.upstream.field.authKeepHint':
+    'Thông tin đã lưu không bao giờ được hiển thị lại. Để trống ô nào thì giữ nguyên giá trị hiện tại.',
+  'drawer.upstream.field.showPassword': 'Hiện password',
+  'drawer.upstream.field.hidePassword': 'Ẩn password',
 
   /* ---- Listeners ------------------------------------------------------ */
   'listeners.title': 'Listener',
