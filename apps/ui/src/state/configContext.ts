@@ -8,6 +8,7 @@ import type {
   RuleTemplate,
   Settings,
   Upstream,
+  UpstreamDraft,
   UpstreamHealth,
 } from '../types'
 
@@ -57,10 +58,10 @@ export interface ConfigContextValue {
   routeEntryCountForTarget: (kind: RouteTargetKind, id: string) => number
   routeEntryCountForUpstream: (upstreamId: string) => number
   routeEntryCountForListener: (listenerId: string) => number
-  addUpstream: (input: Omit<Upstream, 'id' | 'health' | 'latencyMs'>) => Promise<void>
+  addUpstream: (input: UpstreamDraft) => Promise<void>
   updateUpstream: (
     id: string,
-    patch: Omit<Upstream, 'id' | 'health' | 'latencyMs'>,
+    patch: UpstreamDraft,
     change: PendingChange,
   ) => Promise<void>
   setUpstreamProbe: (id: string, health: UpstreamHealth, latencyMs: number | null) => void

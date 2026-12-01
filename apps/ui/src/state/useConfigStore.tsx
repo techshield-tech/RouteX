@@ -487,7 +487,9 @@ export function ConfigStoreProvider({ children }: { children: ReactNode }) {
   const addUpstream = useCallback<ConfigContextValue['addUpstream']>(
     async (input) => {
       try {
-        const created = await api.createUpstream({ ...input, health: 'healthy', latencyMs: null })
+        // Health isn't ours to claim: the server probes the new upstream and
+        // returns what it actually measured.
+        const created = await api.createUpstream(input)
         setUpstreams((prev) => [...prev, created])
         pushChange({ key: 'change.upstream.added', params: { name: created.name } })
       } catch (err) {
@@ -499,16 +501,11 @@ export function ConfigStoreProvider({ children }: { children: ReactNode }) {
 
   const updateUpstream = useCallback<ConfigContextValue['updateUpstream']>(
     async (id, patch, change) => {
-      const current = upstreams.find((u) => u.id === id)
-      if (!current) return
+      if (!upstreams.some((u) => u.id === id)) return
       try {
-        // `health`/`latencyMs` are observed probe results, not form fields —
-        // carry the current values through so an edit never clobbers them.
-        const updated = await api.updateUpstreamRequest(id, {
-          ...patch,
-          health: current.health,
-          latencyMs: current.latencyMs,
-        })
+        // `health`/`latencyMs` are measured server-side; an edit keeps them
+        // while the endpoint is unchanged and re-probes when it moves.
+        const updated = await api.updateUpstreamRequest(id, patch)
         setUpstreams((prev) => prev.map((u) => (u.id === id ? updated : u)))
         pushChange(change)
       } catch (err) {
@@ -529,9 +526,9 @@ export function ConfigStoreProvider({ children }: { children: ReactNode }) {
   const addListener = useCallback<ConfigContextValue['addListener']>(
     async (input) => {
       try {
-        // Runtime status starts "down" — it only becomes "up" once Apply
+        // The server starts it "down" — it only becomes "up" once Apply
         // makes the engine actually bind it (see `engine::supervisor`).
-        const created = await api.createListener({ ...input, status: 'down', connections: 0 })
+        const created = await api.createListener(input)
         setListeners((prev) => [...prev, created])
         pushChange({ key: 'change.listener.added', params: { name: created.name } })
       } catch (err) {
@@ -543,16 +540,9 @@ export function ConfigStoreProvider({ children }: { children: ReactNode }) {
 
   const updateListener = useCallback<ConfigContextValue['updateListener']>(
     async (id, patch, change) => {
-      const current = listeners.find((l) => l.id === id)
-      if (!current) return
+      if (!listeners.some((l) => l.id === id)) return
       try {
-        // `status`/`connections` are engine-owned observed state — carry the
-        // current values through so a config edit never resets them.
-        const updated = await api.updateListenerRequest(id, {
-          ...patch,
-          status: current.status,
-          connections: current.connections,
-        })
+        const updated = await api.updateListenerRequest(id, patch)
         setListeners((prev) => prev.map((l) => (l.id === id ? updated : l)))
         pushChange(change)
       } catch (err) {
@@ -597,8 +587,6 @@ export function ConfigStoreProvider({ children }: { children: ReactNode }) {
           enabled: !listener.enabled,
           defaultAction: listener.defaultAction,
           auth: listener.auth,
-          status: listener.status,
-          connections: listener.connections,
         })
         setListeners((prev) => prev.map((l) => (l.id === id ? updated : l)))
         pushChange({

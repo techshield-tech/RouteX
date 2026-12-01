@@ -160,13 +160,24 @@ fn target_host_port(resolved: &Resolved) -> (String, u16) {
     }
 }
 
+/// `host:port` for a `CONNECT` request line. An IPv6 literal must be bracketed
+/// (`[::1]:443`, RFC 9110 §7.2) or the colons are ambiguous and a conforming
+/// upstream proxy rejects the request.
+fn connect_authority(host: &str, port: u16) -> String {
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V6(v6)) => format!("[{v6}]:{port}"),
+        _ => format!("{host}:{port}"),
+    }
+}
+
 async fn http_connect_handshake(
     stream: &mut TcpStream,
     target: &Resolved,
     upstream: &UpstreamTarget,
 ) -> Result<(), DialError> {
     let (host, port) = target_host_port(target);
-    let mut request = format!("CONNECT {host}:{port} HTTP/1.1\r\nHost: {host}:{port}\r\n");
+    let authority = connect_authority(&host, port);
+    let mut request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n");
     if upstream.has_auth {
         let creds = format!("{}:{}", upstream.auth_username, upstream.auth_password);
         let encoded = base64::engine::general_purpose::STANDARD.encode(creds);
@@ -316,5 +327,18 @@ async fn read_exact_timeout(stream: &mut TcpStream, buf: &mut [u8]) -> Result<()
         }
         Ok(Err(e)) => Err(DialError::UpstreamHandshakeFailed(e.to_string())),
         Err(_) => Err(DialError::Timeout),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::connect_authority;
+
+    #[test]
+    fn brackets_ipv6_only() {
+        assert_eq!(connect_authority("2606:4700:10::ac42:9ded", 80), "[2606:4700:10::ac42:9ded]:80");
+        assert_eq!(connect_authority("::1", 443), "[::1]:443");
+        assert_eq!(connect_authority("93.184.216.34", 80), "93.184.216.34:80");
+        assert_eq!(connect_authority("example.org", 443), "example.org:443");
     }
 }
